@@ -1,38 +1,33 @@
-from utils import generate_embeddings
-import psycopg2
+import psycopg
 import requests
-import os
-from dotenv import load_dotenv
+from app.core.config import settings
+from app.services.utils import generate_embeddings
 
 def query_embeddings(embedding):
-    conn = psycopg2.connect(host="localhost", user="postgres", password="postgres", database="rag_engine_db")
-    cursor = conn.cursor()
+    with psycopg.connect(settings.DATABASE_URL) as con:
+        with con.cursor() as cursor:
+            cursor.execute("""
+                SELECT content, embedding <-> %s::vector as distance
+                FROM documents
+                ORDER BY distance
+                LIMIT 3
+            """, (str(embedding),))
 
-    cursor.execute("""SELECT content, embedding <-> %s as distance
-        FROM documents
-        ORDER BY distance
-        LIMIT 3
-    """, (str(embedding),))
+            chunks = []
+            for row in cursor:
+                chunks.append(row[0])
 
-    chunks = []
-    for row in cursor:
-        chunks.append(row[0])
-
-    conn.commit()
-    conn.close()
+        con.commit()
 
     return chunks
 
 def ask_llm(query, chunks):
-    load_dotenv()
-    api_key = os.getenv("GROQ_API_KEY")
-
     prompt = f"Answer the question based ONLY on this context: {chunks}. Question: {query}"
 
     response = requests.post(
         "https://api.groq.com/openai/v1/chat/completions",
         headers={
-            "Authorization": f"Bearer {api_key}",
+            "Authorization": f"Bearer {settings.GROQ_API_KEY}",
             "Content-Type": "application/json"
         },
         json={
