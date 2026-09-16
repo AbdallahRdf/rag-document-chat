@@ -1,8 +1,7 @@
-from typing import AsyncGenerator
-import psycopg
-from app.core.config import settings
+from fastapi import Request
+from collections.abc import AsyncIterator
 
-async def get_db_connection() -> AsyncGenerator[psycopg.AsyncConnection, None]:
-    async with await psycopg.AsyncConnection.connect(settings.DATABASE_URL) as connection:
+async def get_db_connection(request: Request) -> AsyncIterator:
+    async with request.app.state.pool.connection() as connection:
         yield connection
     
