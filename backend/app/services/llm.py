@@ -2,7 +2,8 @@ import httpx
 from app.core.config import settings
 
 async def generate_answer(prompt: str, context_chunks: list[str]) -> dict[str, str]:
-    prompt = f"Answer the question based ONLY on this context: {context_chunks}. Question: {prompt}. Don't start your answer with 'Based on this context', answer directly"
+    formatted_context = "\n\n".join(context_chunks)
+    user_content = f"Context:\n{formatted_context}\n\nQuestion: {prompt}"
 
     async with httpx.AsyncClient() as client:
         response = await client.post(
@@ -12,8 +13,17 @@ async def generate_answer(prompt: str, context_chunks: list[str]) -> dict[str, s
                 "Content-Type": "application/json"
             },
             json={
-                "model": "qwen/qwen3.8-27b",
-                "messages": [{"role": "user", "content": prompt}],
+                "model": "openai/gpt-oss-20b",
+                "messages": [
+                    {
+                        "role": "system", 
+                        "content": "You are a helpful assistant. You will be provided with context and a question. Use only that context to generate a response. Do not start your answer with phrases like 'Based on this context'; answer directly."
+                    },
+                    {
+                        "role": "user", 
+                        "content": user_content
+                    }
+                ],
                 "max_tokens": 1024
             }
         )
