@@ -4,6 +4,7 @@ class Settings(BaseSettings):
     GROQ_API_KEY: str
     DATABASE_URL: str
     EMBEDDING_MODEL_NAME: str = "sentence-transformers/all-MiniLM-L6-v2"
+    LLM_MODEL_NAME: str = "openai/gpt-oss-20b"
     
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 

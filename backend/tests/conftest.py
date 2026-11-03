@@ -4,7 +4,7 @@ import pytest_asyncio
 from httpx import AsyncClient, ASGITransport
 from unittest.mock import AsyncMock
 from app.main import app
-from app.db.session import get_db_connection
+from app.db.session import get_db_session
 
 @pytest_asyncio.fixture
 async def mock_db():
@@ -20,7 +20,7 @@ async def mock_db():
     async def mock_db_override():
         yield mock_conn
 
-    app.dependency_overrides[get_db_connection] = mock_db_override
+    app.dependency_overrides[get_db_session] = mock_db_override
 
     yield mock_conn
 

@@ -1,10 +1,23 @@
 import httpx
-from app.core.config import settings
 import json
+from app.core.config import settings
+from app.models.message import Message
 
-async def generate_answer(prompt: str, context_chunks: list[str]) -> dict[str, str]:
-    formatted_context = "\n\n".join(context_chunks)
+
+async def generate_answer(prompt: str, context_chunks: list[str], messages: list[Message]) -> dict[str, str]:
+    formatted_context = "\n\n".join(context_chunks) if context_chunks else "No document context provided."
     user_content = f"Context:\n{formatted_context}\n\nQuestion: {prompt}"
+
+    llm_messages = [
+        {
+            "role": "system", 
+            "content": "You are a helpful AI assistant. You will be provided with optional document context, chat history, and a user question. Use the document context and history when relevant. If no document context is provided, rely on your general knowledge or the conversation history. Do not start your answer with phrases like 'Based on this context'; answer directly."
+        }
+    ]
+    for msg in messages:
+        llm_messages.append({"role": msg.role, "content": msg.content})
+
+    llm_messages.append({"role": "user", "content": user_content})
 
     async with httpx.AsyncClient() as client:
         response = await client.post(
@@ -14,17 +27,8 @@ async def generate_answer(prompt: str, context_chunks: list[str]) -> dict[str, s
                 "Content-Type": "application/json"
             },
             json={
-                "model": "openai/gpt-oss-20b",
-                "messages": [
-                    {
-                        "role": "system", 
-                        "content": "You are a helpful assistant. You will be provided with context and a question. Use only that context to generate a response. Do not start your answer with phrases like 'Based on this context'; answer directly."
-                    },
-                    {
-                        "role": "user", 
-                        "content": user_content
-                    }
-                ],
+                "model": settings.LLM_MODEL_NAME,
+                "messages": llm_messages,
                 "max_tokens": 1024
             }
         )
@@ -37,9 +41,26 @@ async def generate_answer(prompt: str, context_chunks: list[str]) -> dict[str, s
     }
 
 
-async def generate_streaming_answer(prompt: str, context_chunks: list[str]):
-    formatted_context = "\n\n".join(context_chunks)
+async def generate_streaming_answer(
+    prompt: str, 
+    context_chunks: list[str], 
+    messages: list[Message], 
+    accumulated_chunks: list[str]
+):
+    formatted_context = "\n\n".join(context_chunks) if context_chunks else "No document context provided."
     user_content = f"Context:\n{formatted_context}\n\nQuestion: {prompt}"
+
+    llm_messages = [
+        {
+            "role": "system", 
+            "content": "You are a helpful AI assistant. You will be provided with optional document context, chat history, and a user question. Use the document context and history when relevant. If no document context is provided, rely on your general knowledge or the conversation history. Do not start your answer with phrases like 'Based on this context'; answer directly."
+        }
+    ]
+
+    for msg in messages:
+        llm_messages.append({"role": msg.role, "content": msg.content})
+
+    llm_messages.append({"role": "user", "content": user_content})
 
     async with httpx.AsyncClient() as client:
         async with client.stream(
@@ -50,17 +71,8 @@ async def generate_streaming_answer(prompt: str, context_chunks: list[str]):
                 "Content-Type": "application/json"
             },
             json={
-                "model": "openai/gpt-oss-20b",
-                "messages": [
-                    {
-                        "role": "system", 
-                        "content": "You are a helpful assistant. You will be provided with context and a question. Use only that context to generate a response. Do not start your answer with phrases like 'Based on this context'; answer directly."
-                    },
-                    {
-                        "role": "user", 
-                        "content": user_content
-                    }
-                ],
+                "model": settings.LLM_MODEL_NAME,
+                "messages": llm_messages,
                 "max_tokens": 1024,
                 "stream": True
             }
@@ -83,6 +95,7 @@ async def generate_streaming_answer(prompt: str, context_chunks: list[str]):
                         content_piece = delta.get("content")
                         
                         if content_piece:
+                            accumulated_chunks.append(content_piece)
                             payload = json.dumps({"type": "content", "text": content_piece})
                             yield f"data: {payload}\n\n"
                     except json.JSONDecodeError:

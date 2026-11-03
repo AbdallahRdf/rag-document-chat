@@ -1,33 +1,142 @@
+import uuid
+import json
 from fastapi.concurrency import run_in_threadpool
-import psycopg
+from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
+
+from app.core.config import settings
 from app.services.vector_store import search_similar_chunks
 from app.services.llm import generate_answer, generate_streaming_answer
 from app.core.ml import embedding_service
-import json
+from app.models.file import File
+from app.models.chat import Chat
+from app.models.message import Message
 
-async def process_chat_query(prompt: str, top_k: int, db: psycopg.AsyncConnection) -> dict:
-    embeddings = await run_in_threadpool(embedding_service.generate_embeddings, prompt)
-    context_chunks = await search_similar_chunks(db, embeddings, top_k)
-    llm_response = await generate_answer(prompt=prompt, context_chunks=context_chunks)
-    
-    return {
-        "answer": llm_response["content"],
-        "model": llm_response["model"],
-        "sources": context_chunks
-    }
 
-async def process_chat_stream(prompt: str, top_k: int, db: psycopg.AsyncConnection):
-    embeddings = await run_in_threadpool(embedding_service.generate_embeddings, prompt)
-    context_chunks = await search_similar_chunks(db, embeddings, top_k)
+async def process_chat_query(
+    prompt: str, 
+    top_k: int, 
+    chat_id: uuid.UUID, 
+    search_all_files: bool,
+    user_id: uuid.UUID,
+    db_session: AsyncSession,
+) -> dict:
+    try:
+        if not chat_id:
+            new_chat = Chat(user_id=user_id, title="New Chat")
+            db_session.add(new_chat)
+            await db_session.flush()
+            chat_id = new_chat.id
+        
+        file_stmt = select(File.id).where(File.user_id == user_id)
+        if not search_all_files:
+            file_stmt = file_stmt.where(File.chat_id == chat_id)
+        file_result = await db_session.execute(file_stmt)
+        file_ids = list(file_result.scalars().all())
 
-    metadata_payload = json.dumps({
-        "type": "metadata",
-        "sources": context_chunks,
-        "model": "openai/gpt-oss-20b"
-    })
-    yield f"data: {metadata_payload}\n\n"
+        history_stmt = (
+            select(Message)
+            .where(Message.chat_id == chat_id)
+            .order_by(Message.created_at.desc())
+            .limit(20)
+        )
+        history_result = await db_session.execute(history_stmt)
+        messages = list(history_result.scalars().all())[::-1]
 
-    stream = generate_streaming_answer(prompt=prompt, context_chunks=context_chunks)
-    
-    async for chunk in stream:
-        yield chunk
+        context_chunks = []
+        sources_metadata = []
+        if file_ids:
+            # Only generate embeddings and search vector store if files actually exist in scope
+            embeddings = await run_in_threadpool(embedding_service.generate_embeddings, prompt)
+            sources_metadata = await search_similar_chunks(db_session, embeddings, file_ids, top_k)
+
+            context_chunks = [s["content"] for s in sources_metadata]
+
+        llm_response = await generate_answer(prompt=prompt, context_chunks=context_chunks, messages=messages)
+        answer_content = llm_response["content"]
+
+        user_msg = Message(content=prompt, role="user", chat_id=chat_id)
+        assistant_msg = Message(content=answer_content, role="assistant", chat_id=chat_id)
+        db_session.add_all([user_msg, assistant_msg])
+
+        await db_session.commit()
+        
+        return {
+            "chat_id": str(chat_id),
+            "answer": answer_content,
+            "model": llm_response["model"],
+            "sources": sources_metadata
+        }
+    except Exception:
+        await db_session.rollback()
+        raise
+
+
+async def process_chat_stream(
+    prompt: str, 
+    top_k: int, 
+    chat_id: uuid.UUID, 
+    search_all_files: bool,
+    user_id: uuid.UUID,
+    db_session: AsyncSession,
+):
+    try:
+        if not chat_id:
+            new_chat = Chat(user_id=user_id, title="New Chat")
+            db_session.add(new_chat)
+            await db_session.flush()
+            chat_id = new_chat.id
+            
+        file_stmt = select(File.id).where(File.user_id == user_id)
+        if not search_all_files:
+            file_stmt = file_stmt.where(File.chat_id == chat_id)
+        file_result = await db_session.execute(file_stmt)
+        file_ids = list(file_result.scalars().all())
+
+        history_stmt = (
+            select(Message)
+            .where(Message.chat_id == chat_id)
+            .order_by(Message.created_at.desc())
+            .limit(20)
+        )
+        history_result = await db_session.execute(history_stmt)
+        messages = list(history_result.scalars().all())[::-1]
+
+        context_chunks = []
+        sources_metadata = []
+        if file_ids:
+            embeddings = await run_in_threadpool(embedding_service.generate_embeddings, prompt)
+            sources_metadata = await search_similar_chunks(db_session, embeddings, file_ids, top_k)
+
+            context_chunks = [s["content"] for s in sources_metadata]
+
+
+        metadata_payload = json.dumps({
+            "type": "metadata",
+            "chat_id": str(chat_id),
+            "sources": sources_metadata,
+            "model": settings.LLM_MODEL_NAME
+        })
+        yield f"data: {metadata_payload}\n\n"
+
+        full_response_content = []
+        stream = generate_streaming_answer(
+            prompt=prompt,
+            context_chunks=context_chunks,
+            messages=messages,
+            accumulated_chunks=full_response_content
+        )
+
+        async for chunk in stream:
+            yield chunk
+
+        answer_content = "".join(full_response_content)
+
+        user_msg = Message(content=prompt, role="user", chat_id=chat_id)
+        assistant_msg = Message(content=answer_content, role="assistant", chat_id=chat_id)
+        db_session.add_all([user_msg, assistant_msg])
+
+        await db_session.commit()
+    except Exception:
+        await db_session.rollback()
+        raise

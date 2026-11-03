@@ -1,34 +1,54 @@
-import psycopg
+import uuid
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+from app.models.chunk import Chunk
+from app.models.file import File
 
-async def save_document_chunks(db: psycopg.AsyncConnection, embeddings: list[list[float]], chunks: list[str]) -> None:
+async def save_document_chunks(
+    db_session: AsyncSession, 
+    file_id: uuid.UUID,
+    embeddings: list[list[float]], 
+    chunks: list[str]
+) -> None:
     if len(chunks) != len(embeddings):
         raise ValueError("chunks and embeddings must have the same length")
 
-    records: list[tuple[str]]  = [
-        (chunk, str(embedding))
+    db_chunks = [
+        Chunk(
+            content=chunk,
+            embedding=embedding,
+            file_id=file_id
+        )
         for chunk, embedding in zip(chunks, embeddings)
     ]
-
-    async with db.cursor() as cursor:
-        await cursor.executemany(
-            "INSERT INTO documents (content, embedding) VALUES (%s, %s::vector)",
-            records
-        )
-                
-    await db.commit()
+ 
+    db_session.add_all(db_chunks)
 
 
-async def search_similar_chunks(db: psycopg.AsyncConnection, query_embedding: list[float], top_k: int = 3) -> list[str]:
-    async with db.cursor() as cursor:
-        await cursor.execute("""
-            SELECT content, embedding <-> %s::vector AS distance
-            FROM documents
-            ORDER BY distance
-            LIMIT %s
-        """, (str(query_embedding), top_k))
+async def search_similar_chunks(
+    db_session: AsyncSession,
+    query_embedding: list[float], 
+    file_ids: list[uuid.UUID],
+    top_k: int = 3
+) -> list[dict[str, str]]:
+    if not file_ids:
+        return []
+    
+    stmt = (
+        select(Chunk.content, File.id, File.filename)
+        .join(File, File.id == Chunk.file_id)
+        .where(Chunk.file_id.in_(file_ids))
+        .order_by(Chunk.embedding.l2_distance(query_embedding))
+        .limit(top_k)
+    )
+    result = await db_session.execute(stmt)
 
-        chunks = []
-        async for row in cursor:
-            chunks.append(row[0])
+    sources = []
+    for row in result.all():
+        sources.append({
+            "content": row.content,
+            "file_id": str(row.id),
+            "filename": row.filename
+        })
 
-    return chunks
+    return sources

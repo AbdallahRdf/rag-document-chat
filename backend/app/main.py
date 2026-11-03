@@ -1,49 +1,58 @@
+import uuid
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
-from psycopg_pool import AsyncConnectionPool
+from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.core.ml import embedding_service
 from app.core.config import settings
 from app.api.v1.ingest import router as ingest_router
 from app.api.v1.chat import router as chat_router
 
+from sqlalchemy import select
+from app.models.user import User
+import app.models.chat
+import app.models.file
+import app.models.chunk
+import app.models.message
+
+MOCK_USER_ID = uuid.UUID("8b47c0d9-a5a3-4ac6-9320-abf989acd7f0")
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # Initialize connection pooling
-    app.state.pool = AsyncConnectionPool(
-        conninfo=settings.DATABASE_URL,
-        min_size=2,
-        max_size=10,
-        open=False
-    )   
+    engine = create_async_engine(
+        settings.DATABASE_URL,
+        pool_size=10,
+        max_overflow=0,
+        pool_pre_ping=True,
+    )
     
-    await app.state.pool.open()
-    await app.state.pool.wait()
+    app.state.engine = engine
+    app.state.session_factory = async_sessionmaker(
+        engine,
+        expire_on_commit=False,
+    )
 
-    # Check the database is set up
-    async with app.state.pool.connection() as connection:
-        async with connection.cursor() as cursor:
-            await cursor.execute("CREATE EXTENSION IF NOT EXISTS vector")
-            await cursor.execute("""
-                CREATE TABLE IF NOT EXISTS documents (
-                    id SERIAL PRIMARY KEY,
-                    content TEXT NOT NULL,
-                    embedding VECTOR(384),
-                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+    async with app.state.session_factory() as session:
+        async with session.begin():
+            result = await session.execute(select(User).where(User.id == MOCK_USER_ID))
+            user = result.scalar_one_or_none()
+            if not user:
+                mock_user = User(
+                    id=MOCK_USER_ID,
+                    first_name="Test",
+                    last_name="User",
+                    email="test@stratum.rag",
+                    hashed_password="not-a-real-password"
                 )
-            """)
-            await cursor.execute("""
-                CREATE INDEX IF NOT EXISTS documents_embedding_hnsw_idx
-                ON documents USING hnsw(embedding vector_l2_ops)
-            """)
-        await connection.commit()
+                session.add(mock_user)
+                await session.commit()
 
-    # Load Embedding model into memory
     embedding_service.load_model()
 
-    yield
-    await app.state.pool.close()
-    print("Shutting down RAG engine...")
-
+    try:
+        yield
+    finally:
+        await engine.dispose()
+        
 
 app = FastAPI(title="Enterprise RAG Engine", lifespan=lifespan)
 
