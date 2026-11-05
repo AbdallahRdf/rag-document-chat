@@ -4,8 +4,7 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.core.ml import embedding_service
 from app.core.config import settings
-from app.api.v1.ingest import router as ingest_router
-from app.api.v1.chat import router as chat_router
+from app.api.v1 import ingest, chats_crud, chat_ai
 
 from sqlalchemy import select
 from app.models.user import User
@@ -60,5 +59,6 @@ app = FastAPI(title="Enterprise RAG Engine", lifespan=lifespan)
 def health_check():
     return {"status":"ok"}
 
-app.include_router(router=ingest_router, prefix="/api/v1", tags=["Ingest"])
-app.include_router(router=chat_router, prefix="/api/v1", tags=["Chat"])
+app.include_router(router=ingest.router, prefix="/api/v1", tags=["Ingest"])
+app.include_router(chats_crud.router, prefix="/api/v1", tags=["Chats CRUD"])
+app.include_router(chat_ai.router, prefix="/api/v1", tags=["Chat AI Pipeline"])

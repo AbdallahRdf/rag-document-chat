@@ -13,3 +13,7 @@ class ChatResponse(BaseModel):
     answer: str
     model: str
     sources: list[dict[str, str]]
+
+
+class ChatTitleResponse(BaseModel):
+    title: str

@@ -1,12 +1,13 @@
 import uuid
 import json
+from fastapi import HTTPException
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, update, func
 
 from app.core.config import settings
 from app.services.vector_store import search_similar_chunks
-from app.services.llm import generate_answer, generate_streaming_answer
+from app.services import llm
 from app.core.ml import embedding_service
 from app.models.file import File
 from app.models.chat import Chat
@@ -27,6 +28,14 @@ async def process_chat_query(
             db_session.add(new_chat)
             await db_session.flush()
             chat_id = new_chat.id
+        else:
+            update_stmt = (
+                update(Chat)
+                .where(Chat.id == chat_id)
+                .where(Chat.user_id == user_id)
+                .values(last_activity_at=func.now())
+            )
+            await db_session.execute(update_stmt)
         
         file_stmt = select(File.id).where(File.user_id == user_id)
         if not search_all_files:
@@ -52,7 +61,7 @@ async def process_chat_query(
 
             context_chunks = [s["content"] for s in sources_metadata]
 
-        llm_response = await generate_answer(prompt=prompt, context_chunks=context_chunks, messages=messages)
+        llm_response = await llm.generate_answer(prompt=prompt, context_chunks=context_chunks, messages=messages)
         answer_content = llm_response["content"]
 
         user_msg = Message(content=prompt, role="user", chat_id=chat_id)
@@ -86,6 +95,14 @@ async def process_chat_stream(
             db_session.add(new_chat)
             await db_session.flush()
             chat_id = new_chat.id
+        else:
+            update_stmt = (
+                update(Chat)
+                .where(Chat.id == chat_id)
+                .where(Chat.user_id == user_id)
+                .values(last_activity_at=func.now())
+            )
+            await db_session.execute(update_stmt)
             
         file_stmt = select(File.id).where(File.user_id == user_id)
         if not search_all_files:
@@ -120,7 +137,7 @@ async def process_chat_stream(
         yield f"data: {metadata_payload}\n\n"
 
         full_response_content = []
-        stream = generate_streaming_answer(
+        stream = llm.generate_streaming_answer(
             prompt=prompt,
             context_chunks=context_chunks,
             messages=messages,
@@ -137,6 +154,48 @@ async def process_chat_stream(
         db_session.add_all([user_msg, assistant_msg])
 
         await db_session.commit()
+    except Exception:
+        await db_session.rollback()
+        raise
+
+
+async def generate_chat_title(chat_id: uuid.UUID, user_id: uuid.UUID, db_session: AsyncSession) -> str:
+    try:
+        chat_check = await db_session.execute(
+            select(Chat.id).where(Chat.id == chat_id).where(Chat.user_id == user_id)
+        )
+        if not chat_check.scalar_one_or_none():
+            raise HTTPException(status_code=404, dtype="detail", detail="Chat not found or unauthorized")
+        
+        stmt = (
+            select(Message.content)
+            .where(Message.chat_id == chat_id)
+            .where(Message.role == "user")
+            .order_by(Message.created_at.asc())
+            .limit(1)
+        )
+        result = await db_session.execute(stmt)
+        first_message = result.scalar_one_or_none()
+
+        if not first_message:
+            return "New Chat"
+        
+        llm_response = await llm.generate_chat_title(first_message)        
+        new_title = llm_response["title"]
+
+        update_stmt = (
+            update(Chat)
+            .where(Chat.id == chat_id)
+            .where(Chat.user_id == user_id)
+            .values(title=new_title)
+        )
+        await db_session.execute(update_stmt)
+        await db_session.commit()
+        
+        return new_title
+    
+    except HTTPException:
+        raise    
     except Exception:
         await db_session.rollback()
         raise

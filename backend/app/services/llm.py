@@ -102,3 +102,34 @@ async def generate_streaming_answer(
                         continue
 
         
+async def generate_chat_title(content: str) -> dict[str, str]:
+    llm_messages = [
+        {
+            "role": "system", 
+            "content": "Summarize the following user prompt into a concise, 3 to 4 word chat title. Return only the title text with no quotes, punctuation, or conversational filler."
+        }
+    ]
+
+    llm_messages.append({"role": "user", "content": content})
+
+    async with httpx.AsyncClient() as client:
+        response = await client.post(
+            "https://api.groq.com/openai/v1/chat/completions",
+            headers={
+                "Authorization": f"Bearer {settings.GROQ_API_KEY}",
+                "Content-Type": "application/json"
+            },
+            json={
+                "model": settings.LLM_MODEL_NAME,
+                "messages": llm_messages,
+                "max_tokens": 100,
+                "reasoning_effort": "low"
+            }
+        )
+        response.raise_for_status()
+        data = response.json()
+        print(data)
+        
+    return {
+        "title": data['choices'][0]['message']['content'],
+    }

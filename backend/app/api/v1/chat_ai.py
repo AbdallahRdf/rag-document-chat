@@ -2,18 +2,19 @@ import uuid
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.services.chat_service import process_chat_query, process_chat_stream
-from app.schemas.chat import ChatResponse, ChatRequest
+
+from app.services import chat_service
+from app.schemas.chat import ChatResponse, ChatRequest, ChatTitleResponse
 from app.db.session import get_db_session
 
 router = APIRouter()
 
-@router.post("/chat", response_model=ChatResponse)
+@router.post("/chats", response_model=ChatResponse)
 async def chat(payload: ChatRequest, db_session: AsyncSession = Depends(get_db_session)):
     # mock user
     user_id = uuid.UUID("8b47c0d9-a5a3-4ac6-9320-abf989acd7f0")
 
-    result = await process_chat_query(
+    result = await chat_service.process_chat_query(
         prompt=payload.prompt, 
         top_k=payload.top_k,
         chat_id=payload.chat_id,
@@ -31,7 +32,7 @@ async def chat(payload: ChatRequest, db_session: AsyncSession = Depends(get_db_s
 
 
 @router.post(
-    "/chat/stream", 
+    "/chats/stream", 
     response_class=StreamingResponse, 
     responses={
         200: {
@@ -44,11 +45,11 @@ async def chat(payload: ChatRequest, db_session: AsyncSession = Depends(get_db_s
         }
     }
 )
-async def stream(payload: ChatRequest, db_session: AsyncSession = Depends(get_db_session)):
+async def stream_chat(payload: ChatRequest, db_session: AsyncSession = Depends(get_db_session)):
     # mock user
     user_id = uuid.UUID("8b47c0d9-a5a3-4ac6-9320-abf989acd7f0")
     
-    stream = process_chat_stream(
+    stream = chat_service.process_chat_stream(
         prompt=payload.prompt, 
         top_k=payload.top_k,
         chat_id=payload.chat_id,
@@ -58,3 +59,11 @@ async def stream(payload: ChatRequest, db_session: AsyncSession = Depends(get_db
     )
 
     return StreamingResponse(stream, media_type="text/event-stream")
+
+
+@router.post("/chats/{chat_id}/title/generate", response_model=ChatTitleResponse)
+async def generate_chat_title(chat_id: uuid.UUID, db_session: AsyncSession = Depends(get_db_session)):
+    # mock user
+    user_id = uuid.UUID("8b47c0d9-a5a3-4ac6-9320-abf989acd7f0")
+    title = await chat_service.generate_chat_title(chat_id, user_id, db_session)
+    return ChatTitleResponse(title=title)
