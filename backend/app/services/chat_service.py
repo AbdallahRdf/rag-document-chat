@@ -3,7 +3,7 @@ import json
 from fastapi import HTTPException
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update, func, desc
+from sqlalchemy import select, update, delete, func, desc
 
 from app.core.config import settings
 from app.services.vector_store import search_similar_chunks
@@ -295,3 +295,13 @@ async def update_chat_title(chat_id: uuid.UUID, user_id: uuid.UUID, title: str, 
     await db_session.commit()
     
     return result.scalar_one_or_none()
+
+
+async def delete_chat(chat_id: uuid.UUID, user_id: uuid.UUID, db_session: AsyncSession) -> bool:
+    result = await db_session.execute(
+        delete(Chat)
+        .where(Chat.id == chat_id)
+        .where(Chat.user_id == user_id)
+    )
+    await db_session.commit()
+    return result.rowcount > 0
