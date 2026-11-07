@@ -281,3 +281,17 @@ async def get_chat_messages(chat_id: uuid.UUID, user_id: uuid.UUID, limit: int, 
         "items": messages,
         "next_cursor": next_cursor
     }
+
+
+async def update_chat_title(chat_id: uuid.UUID, user_id: uuid.UUID, title: str, db_session: AsyncSession) -> Chat | None:
+    update_stmt = (
+        update(Chat)
+        .where(Chat.id == chat_id)
+        .where(Chat.user_id == user_id)
+        .values(title=title)
+        .returning(Chat)
+    )
+    result = await db_session.execute(update_stmt)
+    await db_session.commit()
+    
+    return result.scalar_one_or_none()

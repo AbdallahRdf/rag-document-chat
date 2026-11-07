@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services import chat_service
-from app.schemas.chat import ChatTitleResponse, ChatsPageResponse, ChatMessagesPageResponse
+from app.schemas.chat import ChatResponse, ChatsPageResponse, ChatMessagesPageResponse, ChatTitleRequest
 from app.db.session import get_db_session
 
 router = APIRouter()
@@ -32,9 +32,11 @@ async def get_chat_messages(
     return await chat_service.get_chat_messages(chat_id, user_id, limit, cursor, db_session)
 
 
-@router.patch("/chats/{chat_id}/title", response_model=ChatTitleResponse)
-async def update_chat(chat_id: uuid.UUID, db_session: AsyncSession = Depends(get_db_session)):
-    pass
+@router.patch("/chats/{chat_id}/title", response_model=ChatResponse)
+async def update_chat_title(chat_id: uuid.UUID, payload: ChatTitleRequest, db_session: AsyncSession = Depends(get_db_session)):
+    # mock user
+    user_id = uuid.UUID("8b47c0d9-a5a3-4ac6-9320-abf989acd7f0")
+    return await chat_service.update_chat_title(chat_id, user_id, payload.title, db_session)
 
 
 @router.delete("/chats/{chat_id}")

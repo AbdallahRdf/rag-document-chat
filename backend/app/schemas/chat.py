@@ -16,6 +16,10 @@ class ChatExecutionResponse(BaseModel):
     sources: list[dict[str, str]]
 
 
+class ChatTitleRequest(BaseModel):
+    title: str = Field(..., min_length=1)
+
+
 class ChatTitleResponse(BaseModel):
     title: str
 
