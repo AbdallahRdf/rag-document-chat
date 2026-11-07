@@ -4,13 +4,13 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.services import chat_service
-from app.schemas.chat import ChatResponse, ChatRequest, ChatTitleResponse
+from app.schemas.chat import ChatExecutionResponse, ChatExecutionRequest, ChatTitleResponse
 from app.db.session import get_db_session
 
 router = APIRouter()
 
-@router.post("/chats", response_model=ChatResponse)
-async def chat(payload: ChatRequest, db_session: AsyncSession = Depends(get_db_session)):
+@router.post("/chats", response_model=ChatExecutionResponse)
+async def chat(payload: ChatExecutionRequest, db_session: AsyncSession = Depends(get_db_session)):
     # mock user
     user_id = uuid.UUID("8b47c0d9-a5a3-4ac6-9320-abf989acd7f0")
 
@@ -23,7 +23,7 @@ async def chat(payload: ChatRequest, db_session: AsyncSession = Depends(get_db_s
         db_session=db_session
     )
 
-    return ChatResponse(
+    return ChatExecutionResponse(
         chat_id=result["chat_id"],
         answer=result["answer"],
         model=result["model"],
@@ -45,7 +45,7 @@ async def chat(payload: ChatRequest, db_session: AsyncSession = Depends(get_db_s
         }
     }
 )
-async def stream_chat(payload: ChatRequest, db_session: AsyncSession = Depends(get_db_session)):
+async def stream_chat(payload: ChatExecutionRequest, db_session: AsyncSession = Depends(get_db_session)):
     # mock user
     user_id = uuid.UUID("8b47c0d9-a5a3-4ac6-9320-abf989acd7f0")
     

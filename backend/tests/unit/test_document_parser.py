@@ -1,5 +1,5 @@
 import pytest
-from app.services.document_parser import parse_document
+from app.utils.document_parser import parse_document
 
 def test_parse_document_parses_txt_file():
     text_content = "Hello, World!"

@@ -3,7 +3,7 @@ import json
 from fastapi import HTTPException
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update, func
+from sqlalchemy import select, update, func, desc
 
 from app.core.config import settings
 from app.services.vector_store import search_similar_chunks
@@ -12,6 +12,7 @@ from app.core.ml import embedding_service
 from app.models.file import File
 from app.models.chat import Chat
 from app.models.message import Message
+from app.utils.pagination import encode_cursor, decode_cursor
 
 
 async def process_chat_query(
@@ -199,3 +200,39 @@ async def generate_chat_title(chat_id: uuid.UUID, user_id: uuid.UUID, db_session
     except Exception:
         await db_session.rollback()
         raise
+
+
+async def get_chats(user_id: uuid.UUID, limit: int, cursor: str | None, db_session: AsyncSession):
+    stmt = (
+        select(Chat)
+        .where(Chat.user_id == user_id)
+        .order_by(desc(Chat.last_activity_at), desc(Chat.id))
+        .limit(limit + 1)
+    )
+
+    if cursor:
+        try:
+            cursor_time, cursor_id = decode_cursor(cursor)
+            stmt = stmt.where(
+                (Chat.last_activity_at < cursor_time) |
+                ((Chat.last_activity_at == cursor_time) & (Chat.id < cursor_id))
+            )
+        except Exception as e:
+            raise HTTPException(
+                status_code=400, 
+                detail="Invalid pagination cursor format"
+            ) from e
+
+    result = await db_session.execute(stmt)
+    chats = result.scalars().all()
+
+    next_cursor = None
+    if len(chats) > limit:
+        chats = chats[:limit] 
+        last_chat = chats[-1]
+        next_cursor = encode_cursor(last_chat.last_activity_at, last_chat.id)
+
+    return {
+        "items": chats,
+        "next_cursor": next_cursor
+    }

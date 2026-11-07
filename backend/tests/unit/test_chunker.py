@@ -1,5 +1,5 @@
 import pytest
-from app.services.chunker import chunk_text
+from app.utils.chunker import chunk_text
 
 def test_chunk_text_empty():
     assert chunk_text("") == []

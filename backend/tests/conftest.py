@@ -46,6 +46,6 @@ def mock_pdf_reader():
     mock_page = MagicMock()
     mock_page.extract_text.return_value = "Hello, World!"
 
-    with patch("app.services.document_parser.pypdf.PdfReader") as mock_reader:
+    with patch("app.utils.document_parser.pypdf.PdfReader") as mock_reader:
         mock_reader.return_value.pages = [mock_page]
         yield mock_reader

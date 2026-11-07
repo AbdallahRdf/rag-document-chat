@@ -2,8 +2,8 @@ import os
 import uuid
 from fastapi.concurrency import run_in_threadpool
 from sqlalchemy.ext.asyncio import AsyncSession
-from app.services.document_parser import parse_document
-from app.services.chunker import chunk_text
+from app.utils.document_parser import parse_document
+from app.utils.chunker import chunk_text
 from app.services.vector_store import save_document_chunks
 from app.services.file_service import save_file_to_disk
 from app.models.file import File
