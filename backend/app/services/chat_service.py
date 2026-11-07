@@ -236,3 +236,48 @@ async def get_chats(user_id: uuid.UUID, limit: int, cursor: str | None, db_sessi
         "items": chats,
         "next_cursor": next_cursor
     }
+
+
+async def get_chat_messages(chat_id: uuid.UUID, user_id: uuid.UUID, limit: int, cursor: str | None, db_session: AsyncSession):
+    chat_check = await db_session.execute(
+        select(Chat.id).where(Chat.id == chat_id).where(Chat.user_id == user_id)
+    )
+    if not chat_check.scalar_one_or_none():
+        raise HTTPException(
+            status_code=403, 
+            detail="Chat not found or access denied"
+        )
+    
+    stmt = (
+        select(Message)
+        .where(Message.chat_id == chat_id)
+        .order_by(desc(Message.created_at), desc(Message.id))
+        .limit(limit + 1)
+    )
+
+    if cursor:
+        try:
+            cursor_time, cursor_id = decode_cursor(cursor)
+            stmt = stmt.where(
+                (Message.created_at < cursor_time) |
+                ((Message.created_at == cursor_time) & (Message.id < cursor_id))
+            )
+        except Exception as e:
+            raise HTTPException(
+                status_code=400, 
+                detail="Invalid pagination cursor format"
+            ) from e
+
+    result = await db_session.execute(stmt)
+    messages = result.scalars().all()
+
+    next_cursor = None
+    if len(messages) > limit:
+        messages = messages[:limit] 
+        last_message = messages[-1]
+        next_cursor = encode_cursor(last_message.created_at, last_message.id)
+
+    return {
+        "items": messages,
+        "next_cursor": next_cursor
+    }

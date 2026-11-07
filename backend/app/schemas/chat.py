@@ -32,3 +32,17 @@ class ChatResponse(BaseModel):
 class ChatsPageResponse(BaseModel):
     items: list[ChatResponse]
     next_cursor: str | None = None
+
+
+class ChatMessagesResponse(BaseModel):
+    id: uuid.UUID
+    content: str
+    role: str
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class ChatMessagesPageResponse(BaseModel):
+    items: list[ChatMessagesResponse]
+    next_cursor: str | None = None
