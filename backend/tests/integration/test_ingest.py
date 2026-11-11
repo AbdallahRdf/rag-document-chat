@@ -1,5 +1,9 @@
 from httpx import AsyncClient
 
+# ==========================================
+# POST /ingest
+# ==========================================
+
 async def test_ingest_txt_file_success(test_client: AsyncClient, mock_embedding):
     file_payload = {
         "file": ("test_doc.txt", b"This is a test document content for RAG ingestion.", "text/plain")

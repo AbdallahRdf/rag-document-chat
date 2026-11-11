@@ -166,7 +166,7 @@ async def generate_chat_title(chat_id: uuid.UUID, user_id: uuid.UUID, db_session
             select(Chat.id).where(Chat.id == chat_id).where(Chat.user_id == user_id)
         )
         if not chat_check.scalar_one_or_none():
-            raise HTTPException(status_code=404, dtype="detail", detail="Chat not found or unauthorized")
+            raise HTTPException(status_code=404, detail="Chat not found or unauthorized")
         
         stmt = (
             select(Message.content)

@@ -1,5 +1,6 @@
-from datetime import datetime
 import uuid
+from uuid6 import uuid7
+from datetime import datetime
 
 from pgvector.sqlalchemy import VECTOR
 from sqlalchemy import DateTime, Text, Uuid, func, ForeignKey, Index
@@ -20,7 +21,7 @@ class Chunk(Base):
         ),
     )
 
-    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True),primary_key=True, default=uuid.uuid4)
+    id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True),primary_key=True, default=uuid7)
     content: Mapped[str] = mapped_column(Text, nullable=False)
     embedding: Mapped[list[float] | None] = mapped_column(VECTOR(384), nullable=False)
     file_id: Mapped[uuid.UUID] = mapped_column(Uuid(as_uuid=True), ForeignKey("files.id", ondelete="CASCADE"), nullable=False)
