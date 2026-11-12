@@ -22,7 +22,7 @@ def save_file_to_disk(file_bytes: bytes, original_filename: str) -> tuple[str, i
     return str(file_path), len(file_bytes)
 
 
-async def get_files(user_id: uuid.UUID, limit: int, cursor: str | None, db_session: AsyncSession):
+async def get_files(user_id: uuid.UUID, limit: int, cursor: str | None, db_session: AsyncSession) -> dict:
     stmt = (
         select(File)
         .where(File.user_id == user_id)
@@ -56,3 +56,16 @@ async def get_files(user_id: uuid.UUID, limit: int, cursor: str | None, db_sessi
         "items": files,
         "next_cursor": next_cursor
     }
+
+
+async def get_file_by_id(file_id: uuid.UUID, user_id: uuid.UUID, db_session: AsyncSession, ) -> File:
+    result = await db_session.execute(
+        select(File).where(
+            File.id == file_id,
+            File.user_id == user_id,
+        )
+    )
+    file_record = result.scalar_one_or_none()
+    if not file_record:
+        raise HTTPException(status_code=404, detail="File not found")
+    return file_record
