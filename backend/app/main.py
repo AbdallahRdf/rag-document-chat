@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 from app.core.ml import embedding_service
 from app.core.config import settings
-from app.api.v1 import ingest, chats_crud, chat_ai
+from app.api.v1 import ingest, chats_crud, chat_ai, files
 
 from sqlalchemy import select
 from app.models.user import User
@@ -60,5 +60,6 @@ def health_check():
     return {"status":"ok"}
 
 app.include_router(router=ingest.router, prefix="/api/v1", tags=["Ingest"])
-app.include_router(chats_crud.router, prefix="/api/v1", tags=["Chats CRUD"])
-app.include_router(chat_ai.router, prefix="/api/v1", tags=["Chat AI Pipeline"])
+app.include_router(router=chats_crud.router, prefix="/api/v1", tags=["Chats CRUD"])
+app.include_router(router=chat_ai.router, prefix="/api/v1", tags=["Chat AI Pipeline"])
+app.include_router(router=files.router, prefix="/api/v1", tags=["Files"])
