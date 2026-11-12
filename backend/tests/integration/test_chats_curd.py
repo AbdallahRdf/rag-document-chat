@@ -1,6 +1,7 @@
 import uuid
 from httpx import AsyncClient
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy import select
 from app.models.chat import Chat
 from app.models.message import Message
 
@@ -115,6 +116,10 @@ async def test_delete_chat_success(test_client: AsyncClient, db_session: AsyncSe
 
     response = await test_client.delete(f"/api/v1/chats/{chat.id}")
     assert response.status_code == 204
+
+    chat_result = await db_session.execute(select(Chat).where(Chat.id == chat.id))
+    chat = chat_result.scalar_one_or_none()
+    assert chat is None
 
 
 async def test_delete_chat_not_found(test_client: AsyncClient, db_session: AsyncSession):

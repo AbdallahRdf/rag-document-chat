@@ -69,3 +69,21 @@ async def get_file_by_id(file_id: uuid.UUID, user_id: uuid.UUID, db_session: Asy
     if not file_record:
         raise HTTPException(status_code=404, detail="File not found")
     return file_record
+
+
+async def delete_file(file_id: uuid.UUID, user_id: uuid.UUID, db_session: AsyncSession):
+    result = await db_session.execute(
+        select(File)
+        .where(File.id == file_id)
+        .where(File.user_id == user_id)
+    )
+    file_record = result.scalar_one_or_none()
+    if not file_record:
+        raise HTTPException(status_code=404, detail="File not found")
+    
+    file_path = Path(file_record.file_path)
+    if file_path.exists():
+        file_path.unlink()
+
+    await db_session.delete(file_record)
+    await db_session.commit()
