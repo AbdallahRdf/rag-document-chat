@@ -20,7 +20,7 @@ def mock_llm_generate_answer():
         yield mock
 
 # ==========================================
-# POST /chats
+# POST /api/v1/chats
 # ==========================================
 
 async def test_chat_new_chat_success(test_client: AsyncClient, db_session: AsyncSession, mock_llm_generate_answer):
@@ -173,7 +173,7 @@ async def test_chat_llm_failure_triggers_database_rollback(test_client: AsyncCli
 
 
 # ==========================================
-# POST /chats/stream
+# POST /api/v1/chats/stream
 # ==========================================
 
 @patch("app.services.chat_service.llm.generate_streaming_answer")
@@ -201,7 +201,7 @@ async def test_chat_stream_success(mock_stream_answer, test_client: AsyncClient)
 
 
 # ==========================================
-# POST /chats/{chat_id}/title/generate
+# POST /api/v1/chats/{chat_id}/title/generate
 # ==========================================
 
 @patch("app.services.chat_service.llm.generate_chat_title")

@@ -6,7 +6,7 @@ from sqlalchemy import select
 from app.models.file import File
 
 # ==========================================
-# GET /files (List Files)
+# GET /api/v1/files (List Files)
 # ==========================================
 
 async def test_get_files_pagination_success(test_client: AsyncClient, db_session: AsyncSession):
@@ -31,7 +31,7 @@ async def test_get_files_invalid_cursor_fails(test_client: AsyncClient):
     assert "Invalid pagination cursor format" in response.json()["detail"]
 
 # ==========================================
-# GET /files/{file_id}/download (Downlaod Files)
+# GET /api/v1/files/{file_id}/download (Downlaod Files)
 # ==========================================
 
 async def test_download_file_success(test_client: AsyncClient, db_session: AsyncSession, tmp_path: Path):
@@ -81,7 +81,7 @@ async def test_download_file_not_found_raises_404(test_client: AsyncClient):
     assert response.status_code == 404
 
 # ==========================================
-# DELETE /files/{file_id} (Delete a File)
+# DELETE /api/v1/files/{file_id} (Delete a File)
 # ==========================================
 
 async def test_delete_file_success(test_client: AsyncClient, db_session: AsyncSession, tmp_path: Path):

@@ -1,0 +1,77 @@
+import jwt
+from httpx import AsyncClient
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.models.user import User
+
+# ==========================================
+# POST /api/v1/auth/register
+# ==========================================
+
+async def test_register_success(test_client: AsyncClient, db_session: AsyncSession):
+    payload = {
+        "first_name": "Ada",
+        "last_name": "Lovelace",
+        "email": "ada@example.com",
+        "password": "StrongPassword123!",
+        "password_confirmation": "StrongPassword123!",
+    }
+
+    response = await test_client.post("/api/v1/auth/register", json=payload)
+
+    assert response.status_code == 201
+    data = response.json()
+    assert "access_token" in data
+    assert data["token_type"] == "bearer"
+
+    decoded = jwt.decode(
+        data["access_token"],
+        settings.JWT_SECRET,
+        algorithms=["HS256"],
+    )
+    assert "sub" in decoded
+
+    result = await db_session.execute(select(User).where(User.email == "ada@example.com"))
+    user = result.scalar_one_or_none()
+    assert user is not None
+    assert str(user.id) == decoded["sub"]
+    assert user.first_name == "Ada"
+    assert user.last_name == "Lovelace"
+    assert user.hashed_password != "StrongPassword123!"
+
+
+async def test_register_missing_body_returns_422(test_client: AsyncClient):
+    response = await test_client.post("/api/v1/auth/register", json={})
+    assert response.status_code == 422
+
+
+async def test_register_duplicate_email_returns_400(test_client: AsyncClient):
+    payload = {
+        "first_name": "Ada",
+        "last_name": "Lovelace",
+        "email": "ada@example.com",
+        "password": "StrongPassword123!",
+        "password_confirmation": "StrongPassword123!",
+    }
+
+    first_response = await test_client.post("/api/v1/auth/register", json=payload)
+    assert first_response.status_code == 201
+
+    second_response = await test_client.post("/api/v1/auth/register", json=payload)
+    assert second_response.status_code == 400
+    assert second_response.json()["detail"] == "Email already registered"
+
+
+async def test_register_password_mismatch_returns_422(test_client: AsyncClient):
+    payload = {
+        "first_name": "Ada",
+        "last_name": "Lovelace",
+        "email": "ada2@example.com",
+        "password": "StrongPassword123!",
+        "password_confirmation": "DifferentPassword123!",
+    }
+
+    response = await test_client.post("/api/v1/auth/register", json=payload)
+    assert response.status_code == 422

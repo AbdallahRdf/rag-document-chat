@@ -1,7 +1,7 @@
 from httpx import AsyncClient
 
 # ==========================================
-# POST /ingest
+# POST /api/v1/ingest
 # ==========================================
 
 async def test_ingest_txt_file_success(test_client: AsyncClient, mock_embedding):

@@ -6,7 +6,7 @@ from app.models.chat import Chat
 from app.models.message import Message
 
 # ==========================================
-# GET /chats (List Chats)
+# GET /api/v1/chats (List Chats)
 # ==========================================
 
 async def test_get_chats_pagination_success(test_client: AsyncClient, db_session: AsyncSession):
@@ -32,7 +32,7 @@ async def test_get_chats_invalid_cursor_fails(test_client: AsyncClient):
 
 
 # ==========================================
-# GET /chats/{chat_id}/messages
+# GET /api/v1/chats/{chat_id}/messages
 # ==========================================
 
 async def test_get_chat_messages_success_pagination(test_client: AsyncClient, db_session: AsyncSession):
@@ -84,7 +84,7 @@ async def test_get_chat_messages_invalid_cursor_fails(test_client: AsyncClient, 
 
 
 # ==========================================
-# PATCH /chats/{chat_id}/title
+# PATCH /api/v1/chats/{chat_id}/title
 # ==========================================
 
 async def test_update_chat_title_success(test_client: AsyncClient, db_session: AsyncSession):
@@ -104,7 +104,7 @@ async def test_update_chat_title_success(test_client: AsyncClient, db_session: A
 
 
 # ==========================================
-# DELETE /chats/{chat_id}
+# DELETE /api/v1/chats/{chat_id}
 # ==========================================
 
 async def test_delete_chat_success(test_client: AsyncClient, db_session: AsyncSession):
