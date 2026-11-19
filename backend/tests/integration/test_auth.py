@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
+from app.core.security import hash_password
 from app.models.user import User
 
 # ==========================================
@@ -75,3 +76,73 @@ async def test_register_password_mismatch_returns_422(test_client: AsyncClient):
 
     response = await test_client.post("/api/v1/auth/register", json=payload)
     assert response.status_code == 422
+
+
+# ==========================================
+# POST /api/v1/auth/login
+# ==========================================
+
+
+async def test_login_success(test_client: AsyncClient, db_session: AsyncSession):
+    password = "StrongPassword123!"
+    user = User(
+        first_name="Ada",
+        last_name="Lovelace",
+        email="ada@example.com",
+        hashed_password=hash_password(password=password),
+    )
+    db_session.add(user)
+    await db_session.commit()
+
+    payload = {
+        "email": user.email,
+        "password": password
+    }
+    response = await test_client.post("/api/v1/auth/login", json=payload)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert "access_token" in data
+    assert data["token_type"] == "bearer"
+
+    decoded = jwt.decode(
+        data["access_token"],
+        settings.JWT_SECRET,
+        algorithms=["HS256"],
+    )
+    assert "sub" in decoded
+    assert str(user.id) == decoded["sub"]
+
+
+async def test_login_missing_body_returns_422(test_client: AsyncClient):
+    response = await test_client.post("/api/v1/auth/login", json={})
+    assert response.status_code == 422
+
+
+async def test_login_non_existing_email_returns_401(test_client: AsyncClient):
+    payload = {
+        "email": "ada@example.com",
+        "password": "StrongPassword123!"
+    }
+    response = await test_client.post("/api/v1/auth/login", json=payload)
+    assert response.status_code == 401
+
+
+async def test_login_wrong_password_returns_401(test_client: AsyncClient, db_session: AsyncSession):
+    user = User(
+        first_name="Ada",
+        last_name="Lovelace",
+        email="ada@example.com",
+        hashed_password=hash_password(password="StrongPassword123!"),
+    )
+    db_session.add(user)
+    await db_session.commit()
+
+    payload = {
+        "email": user.email,
+        "password": "worng_password"
+    }
+    response = await test_client.post("/api/v1/auth/login", json=payload)
+
+    assert response.status_code == 401
+
