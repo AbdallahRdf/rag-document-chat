@@ -8,6 +8,7 @@ from app.api.v1 import ingest, chats_crud, chat_ai, files, auth
 
 from sqlalchemy import select
 from app.models.user import User
+import app.models.refreshToken
 import app.models.chat
 import app.models.file
 import app.models.chunk

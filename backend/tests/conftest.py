@@ -10,6 +10,7 @@ from app.db.session import get_db_session
 from app.db.base import Base
 from app.models.user import User
 
+import app.models.refreshToken
 import app.models.chat
 import app.models.message
 import app.models.file
