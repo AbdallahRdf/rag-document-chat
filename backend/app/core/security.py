@@ -2,6 +2,8 @@ from pwdlib import PasswordHash
 from datetime import datetime, timedelta, timezone
 import jwt
 import uuid
+import secrets
+import hashlib
 
 from app.core.config import settings
 
@@ -26,3 +28,13 @@ def create_access_token(user_id: uuid.UUID) -> str:
         settings.JWT_SECRET,
         algorithm="HS256",
     )
+
+
+def generate_refresh_token() -> tuple[str, str]:
+    raw_token = secrets.token_urlsafe(32)
+    token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+    return raw_token, token_hash
+
+
+def build_refresh_token_expiry(days: int = 7) -> datetime:
+    return datetime.now(timezone.utc) + timedelta(days=days)

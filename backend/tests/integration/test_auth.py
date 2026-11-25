@@ -1,3 +1,6 @@
+import hashlib
+from datetime import datetime, timezone
+
 import jwt
 from httpx import AsyncClient
 from sqlalchemy import select
@@ -6,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.core.security import hash_password
 from app.models.user import User
+from app.models.refreshToken import RefreshToken
 
 # ==========================================
 # POST /api/v1/auth/register
@@ -27,6 +31,14 @@ async def test_register_success(test_client: AsyncClient, db_session: AsyncSessi
     assert "access_token" in data
     assert data["token_type"] == "bearer"
 
+    raw_refresh_token = response.cookies.get("refresh_token")
+    assert raw_refresh_token is not None
+    assert len(raw_refresh_token) > 0
+
+    set_cookie_header = response.headers.get("set-cookie", "").lower()
+    assert "httponly" in set_cookie_header
+    assert "path=/api/v1/auth" in set_cookie_header
+
     decoded = jwt.decode(
         data["access_token"],
         settings.JWT_SECRET,
@@ -41,6 +53,23 @@ async def test_register_success(test_client: AsyncClient, db_session: AsyncSessi
     assert user.first_name == "Ada"
     assert user.last_name == "Lovelace"
     assert user.hashed_password != "StrongPassword123!"
+
+    expected_hash = hashlib.sha256(raw_refresh_token.encode("utf-8")).hexdigest()
+    token_result = await db_session.execute(
+        select(RefreshToken).where(RefreshToken.user_id == user.id)
+    )
+    stored_tokens = token_result.scalars().all()
+    assert len(stored_tokens) == 1
+
+    stored_token = stored_tokens[0]
+    assert stored_token.token_hash == expected_hash
+    assert len(stored_token.token_hash) == 64
+    assert stored_token.token_hash != raw_refresh_token
+
+    expires_at = stored_token.expires_at
+    if expires_at.tzinfo is None:
+        expires_at = expires_at.replace(tzinfo=timezone.utc)
+    assert expires_at > datetime.now(timezone.utc)
 
 
 async def test_register_missing_body_returns_422(test_client: AsyncClient):

@@ -6,6 +6,7 @@ class Settings(BaseSettings):
     JWT_SECRET: str
     EMBEDDING_MODEL_NAME: str = "sentence-transformers/all-MiniLM-L6-v2"
     LLM_MODEL_NAME: str = "openai/gpt-oss-20b"
+    COOKIE_SECURE: bool = False
     
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
