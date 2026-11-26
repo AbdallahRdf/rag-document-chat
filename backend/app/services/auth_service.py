@@ -59,8 +59,21 @@ async def login(payload: LoginRequest, db_session: AsyncSession):
             detail="Invalid Credentials",
             headers={"WWW-Authenticate": "Bearer"},
         )
+    
+    raw_token, token_hash = generate_refresh_token()
+    expires_at = build_refresh_token_expiry()
+
+    refresh_token = RefreshToken(
+        user_id=user.id,
+        token_hash=token_hash,
+        expires_at=expires_at,
+    )
+    db_session.add(refresh_token)
+    await db_session.commit()
 
     return {
         "access_token": create_access_token(user.id),
-        "token_type": "bearer"
+        "token_type": "bearer",
+        "expires_at": expires_at,
+        "raw_refresh_token": raw_token
     }
