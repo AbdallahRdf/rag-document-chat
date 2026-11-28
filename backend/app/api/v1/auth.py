@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from datetime import datetime, timezone
 
 from app.services import auth_service
-from app.schemas.auth import RegisterRequest, RegisterResponse, LoginRequest, LoginResponse
+from app.schemas.auth import RegisterRequest, AuthResponse, LoginRequest
 from app.db.session import get_db_session
 from app.core.config import settings
 
@@ -26,7 +26,7 @@ def _set_refresh_token_cookie(response: Response, raw_refresh_token: str, expire
     )
 
 
-@router.post("/auth/login", response_model=LoginResponse)
+@router.post("/auth/login", response_model=AuthResponse)
 async def login(payload: LoginRequest, response: Response, db_session: AsyncSession = Depends(get_db_session)):
     login_reponse = await auth_service.login(payload=payload, db_session=db_session)
 
@@ -36,13 +36,13 @@ async def login(payload: LoginRequest, response: Response, db_session: AsyncSess
         expires_at=login_reponse["expires_at"],
     )
 
-    return LoginResponse(
+    return AuthResponse(
         access_token=login_reponse["access_token"],
         token_type=login_reponse["token_type"]
     )
 
 
-@router.post("/auth/register", response_model=RegisterResponse, status_code=status.HTTP_201_CREATED)
+@router.post("/auth/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
 async def register(payload: RegisterRequest, response: Response, db_session: AsyncSession = Depends(get_db_session)):
     register_response = await auth_service.register(payload=payload, db_session=db_session)
 
@@ -52,7 +52,7 @@ async def register(payload: RegisterRequest, response: Response, db_session: Asy
         expires_at=register_response["expires_at"],
     )
 
-    return RegisterResponse(
+    return AuthResponse(
         access_token=register_response["access_token"],
         token_type=register_response["token_type"]
     )

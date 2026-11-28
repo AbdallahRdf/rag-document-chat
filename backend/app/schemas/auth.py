@@ -25,7 +25,7 @@ class RegisterRequest(BaseModel):
         return value.strip().lower()
     
 
-class RegisterResponse(BaseModel):
+class AuthResponse(BaseModel):
     access_token: str
     token_type: str
 
@@ -40,10 +40,3 @@ class LoginRequest(BaseModel):
     @classmethod
     def normalize_email(cls, value: str) -> str:
         return value.strip().lower()
-
-   
-class LoginResponse(BaseModel):
-    access_token: str
-    token_type: str
-
-    model_config = ConfigDict(from_attributes=True)
