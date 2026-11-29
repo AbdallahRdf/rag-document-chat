@@ -1,6 +1,6 @@
 import hashlib
 from datetime import datetime, timezone, timedelta
-
+from fastapi import Response
 import jwt
 from httpx import AsyncClient
 from sqlalchemy import select
@@ -10,6 +10,48 @@ from app.core.config import settings
 from app.core.security import hash_password, generate_refresh_token, build_refresh_token_expiry
 from app.models.user import User
 from app.models.refreshToken import RefreshToken
+
+
+async def seed_user_with_refresh_token(
+    db_session: AsyncSession,
+    *,
+    email: str = "ada@example.com",
+    first_name: str = "Ada",
+    last_name: str = "Lovelace",
+    password: str = "StrongPassword123!",
+    expires_at: datetime | None = None,
+) -> tuple[User, str, str]:
+    user = User(
+        first_name=first_name,
+        last_name=last_name,
+        email=email,
+        hashed_password=hash_password(password),
+    )
+    db_session.add(user)
+    await db_session.flush()
+
+    raw_token, token_hash = generate_refresh_token()
+    db_session.add(
+        RefreshToken(
+            user_id=user.id,
+            token_hash=token_hash,
+            expires_at=expires_at if expires_at is not None else build_refresh_token_expiry(),
+        )
+    )
+    await db_session.commit()
+    return user, raw_token, token_hash
+
+
+def set_refresh_cookie(test_client: AsyncClient, raw_token: str) -> None:
+    test_client.cookies.clear()
+    test_client.cookies.set("refresh_token", raw_token, path="/api/v1/auth")
+    
+
+def assert_cookie_cleared(response: Response) -> None:
+    set_cookie_header = response.headers.get("set-cookie", "").lower()
+    assert "refresh_token=" in set_cookie_header
+    assert "max-age=0" in set_cookie_header or "expires=" in set_cookie_header
+    assert "path=/api/v1/auth" in set_cookie_header
 
 # ==========================================
 # POST /api/v1/auth/register
@@ -206,26 +248,9 @@ async def test_login_wrong_password_returns_401(test_client: AsyncClient, db_ses
 # ==========================================
 
 async def test_refresh_success(test_client: AsyncClient, db_session: AsyncSession):
-    password = "StrongPassword123!"
-    user = User(
-        first_name="Ada",
-        last_name="Lovelace",
-        email="ada@example.com",
-        hashed_password=hash_password(password=password),
-    )
-    db_session.add(user)
-    await db_session.flush()
-
-    initial_raw_token, initial_token_hash = generate_refresh_token()
-    refresh_record = RefreshToken(
-        user_id=user.id,
-        token_hash=initial_token_hash,
-        expires_at=build_refresh_token_expiry(),
-    )
-    db_session.add(refresh_record)
-    await db_session.commit()
-
-    test_client.cookies.set("refresh_token", initial_raw_token, path="/api/v1/auth")
+    user, initial_raw_token, initial_token_hash = await seed_user_with_refresh_token(db_session=db_session)
+    set_refresh_cookie(test_client=test_client, raw_token=initial_raw_token)
+    
     response = await test_client.post("/api/v1/auth/refresh")
 
     assert response.status_code == 200
@@ -284,39 +309,18 @@ async def test_refresh_missing_cookie(test_client: AsyncClient):
 
 
 async def test_refresh_invalid_token_clears_cookie(test_client: AsyncClient):
-    test_client.cookies.clear()
-    test_client.cookies.set("refresh_token", "nonexistent-token", path="/api/v1/auth")
+    set_refresh_cookie(test_client=test_client, raw_token="nonexistent-token")
 
     response = await test_client.post("/api/v1/auth/refresh")
 
     assert response.status_code == 401
-    set_cookie_header = response.headers.get("set-cookie", "").lower()
-    assert "refresh_token=" in set_cookie_header
-    assert "max-age=0" in set_cookie_header or "expires=" in set_cookie_header
-    assert "path=/api/v1/auth" in set_cookie_header
+    assert_cookie_cleared(response)
 
 
 async def test_refresh_expired_token_deleted_and_cookie_cleared(test_client: AsyncClient, db_session: AsyncSession):
-    user = User(
-        first_name="Grace",
-        last_name="Hopper",
-        email="grace@example.com",
-        hashed_password=hash_password("StrongPassword123!"),
-    )
-    db_session.add(user)
-    await db_session.flush()
-
-    expired_raw_token, expired_token_hash = generate_refresh_token()
-    expired_record = RefreshToken(
-        user_id=user.id,
-        token_hash=expired_token_hash,
-        expires_at=datetime.now(timezone.utc) - timedelta(minutes=5),
-    )
-    db_session.add(expired_record)
-    await db_session.commit()
-
-    test_client.cookies.clear()
-    test_client.cookies.set("refresh_token", expired_raw_token, path="/api/v1/auth")
+    expires_at = datetime.now(timezone.utc) - timedelta(minutes=5)
+    _, expired_raw_token, expired_token_hash = await seed_user_with_refresh_token(db_session=db_session, expires_at=expires_at)
+    set_refresh_cookie(test_client=test_client, raw_token=expired_raw_token)
 
     response = await test_client.post("/api/v1/auth/refresh")
 
@@ -326,41 +330,18 @@ async def test_refresh_expired_token_deleted_and_cookie_cleared(test_client: Asy
         select(RefreshToken).where(RefreshToken.token_hash == expired_token_hash)
     )
     assert result.scalar_one_or_none() is None
-
-    set_cookie_header = response.headers.get("set-cookie", "").lower()
-    assert "refresh_token=" in set_cookie_header
-    assert "max-age=0" in set_cookie_header or "expires=" in set_cookie_header
-    assert "path=/api/v1/auth" in set_cookie_header
+    assert_cookie_cleared(response)
 
 
 async def test_refresh_reused_token_rejected(test_client: AsyncClient, db_session: AsyncSession):
-    user = User(
-        first_name="Alan",
-        last_name="Turing",
-        email="alan@example.com",
-        hashed_password=hash_password("StrongPassword123!"),
-    )
-    db_session.add(user)
-    await db_session.flush()
-
-    initial_raw_token, initial_token_hash = generate_refresh_token()
-    db_session.add(
-        RefreshToken(
-            user_id=user.id,
-            token_hash=initial_token_hash,
-            expires_at=build_refresh_token_expiry(),
-        )
-    )
-    await db_session.commit()
-
-    test_client.cookies.clear()
-    test_client.cookies.set("refresh_token", initial_raw_token, path="/api/v1/auth")
+    _, initial_raw_token, _ = await seed_user_with_refresh_token(db_session=db_session)
+    set_refresh_cookie(test_client=test_client, raw_token=initial_raw_token)
+    
     first_response = await test_client.post("/api/v1/auth/refresh")
     assert first_response.status_code == 200
 
     # Force old token back into the client cookie jar and replay it
-    test_client.cookies.clear()
-    test_client.cookies.set("refresh_token", initial_raw_token, path="/api/v1/auth")
+    set_refresh_cookie(test_client=test_client, raw_token=initial_raw_token)
     replay_response = await test_client.post("/api/v1/auth/refresh")
 
     assert replay_response.status_code == 401
@@ -371,27 +352,9 @@ async def test_refresh_reused_token_rejected(test_client: AsyncClient, db_sessio
 # ==========================================
 
 async def test_logout_success(test_client: AsyncClient, db_session: AsyncSession):
-    user = User(
-        first_name="Alan",
-        last_name="Turing",
-        email="alan@example.com",
-        hashed_password=hash_password("StrongPassword123!"),
-    )
-    db_session.add(user)
-    await db_session.flush()
-
-    raw_token, token_hash = generate_refresh_token()
-    db_session.add(
-        RefreshToken(
-            user_id=user.id,
-            token_hash=token_hash,
-            expires_at=build_refresh_token_expiry(),
-        )
-    )
-    await db_session.commit()
-
-    test_client.cookies.clear()
-    test_client.cookies.set("refresh_token", raw_token, path="/api/v1/auth")
+    _, raw_token, token_hash = await seed_user_with_refresh_token(db_session=db_session)
+    set_refresh_cookie(test_client=test_client, raw_token=raw_token)
+    
     response = await test_client.post("/api/v1/auth/logout")
     assert response.status_code == 204
 
@@ -399,34 +362,21 @@ async def test_logout_success(test_client: AsyncClient, db_session: AsyncSession
         select(RefreshToken).where(RefreshToken.token_hash == token_hash)
     )
     assert result.scalar_one_or_none() is None
-
-    set_cookie_header = response.headers.get("set-cookie", "").lower()
-    assert "refresh_token=" in set_cookie_header
-    assert "max-age=0" in set_cookie_header or "expires=" in set_cookie_header
-    assert "path=/api/v1/auth" in set_cookie_header
+    assert_cookie_cleared(response)
 
 
 async def test_logout_no_token_success(test_client: AsyncClient):
     test_client.cookies.clear()
-
     response = await test_client.post("/api/v1/auth/logout")
 
     assert response.status_code == 204
-    set_cookie_header = response.headers.get("set-cookie", "").lower()
-    assert "refresh_token=" in set_cookie_header
-    assert "max-age=0" in set_cookie_header or "expires=" in set_cookie_header
-    assert "path=/api/v1/auth" in set_cookie_header
+    assert_cookie_cleared(response)
 
 
 async def test_logout_invalid_token_clears_cookie(test_client: AsyncClient):
-    test_client.cookies.clear()
-    test_client.cookies.set("refresh_token", "nonexistent-token", path="/api/v1/auth")
-
+    set_refresh_cookie(test_client=test_client, raw_token="nonexistent-token")
     response = await test_client.post("/api/v1/auth/logout")
 
     assert response.status_code == 204
-    set_cookie_header = response.headers.get("set-cookie", "").lower()
-    assert "refresh_token=" in set_cookie_header
-    assert "max-age=0" in set_cookie_header or "expires=" in set_cookie_header
-    assert "path=/api/v1/auth" in set_cookie_header
+    assert_cookie_cleared(response)
 
