@@ -1,7 +1,7 @@
 from fastapi import HTTPException, status
 import uuid
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from sqlalchemy import select, delete
 from datetime import datetime, timezone
 
 from app.models.user import User
@@ -100,3 +100,9 @@ async def refresh(raw_refresh_token: str, db_session: AsyncSession):
     await db_session.delete(refresh_token)
 
     return await _issue_auth_tokens(user_id=refresh_token.user_id, db_session=db_session)
+
+
+async def logout(raw_refresh_token: str, db_session: AsyncSession):
+    hashed_token = hash_refresh_token(raw_token=raw_refresh_token)
+    await db_session.execute(delete(RefreshToken).where(RefreshToken.token_hash == hashed_token))
+    await db_session.commit()

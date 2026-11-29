@@ -96,3 +96,20 @@ async def refresh(request: Request, response: Response, db_session: AsyncSession
         access_token=auth_data["access_token"],
         token_type=auth_data["token_type"]
     )
+
+
+@router.post("/auth/logout", status_code=status.HTTP_204_NO_CONTENT)
+async def logout(request: Request, response: Response, db_session: AsyncSession = Depends(get_db_session)) -> Response:
+    refresh_token = request.cookies.get("refresh_token")
+    if refresh_token:
+        await auth_service.logout(raw_refresh_token=refresh_token, db_session=db_session)
+
+    response.delete_cookie(
+        key="refresh_token",
+        path="/api/v1/auth",
+        httponly=True,
+        samesite="none",
+        secure=settings.COOKIE_SECURE,
+    )
+    response.status_code = status.HTTP_204_NO_CONTENT
+    return response
