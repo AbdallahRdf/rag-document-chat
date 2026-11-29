@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Response, Depends, status
+from fastapi import APIRouter, Response, Request, Depends, status, HTTPException
 from sqlalchemy.ext.asyncio import AsyncSession
 from datetime import datetime, timezone
 
@@ -28,31 +28,71 @@ def _set_refresh_token_cookie(response: Response, raw_refresh_token: str, expire
 
 @router.post("/auth/login", response_model=AuthResponse)
 async def login(payload: LoginRequest, response: Response, db_session: AsyncSession = Depends(get_db_session)):
-    login_reponse = await auth_service.login(payload=payload, db_session=db_session)
+    auth_data = await auth_service.login(payload=payload, db_session=db_session)
 
     _set_refresh_token_cookie(
         response=response,
-        raw_refresh_token=login_reponse["raw_refresh_token"],
-        expires_at=login_reponse["expires_at"],
+        raw_refresh_token=auth_data["raw_refresh_token"],
+        expires_at=auth_data["expires_at"],
     )
 
     return AuthResponse(
-        access_token=login_reponse["access_token"],
-        token_type=login_reponse["token_type"]
+        access_token=auth_data["access_token"],
+        token_type=auth_data["token_type"]
     )
 
 
 @router.post("/auth/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED)
 async def register(payload: RegisterRequest, response: Response, db_session: AsyncSession = Depends(get_db_session)):
-    register_response = await auth_service.register(payload=payload, db_session=db_session)
+    auth_data = await auth_service.register(payload=payload, db_session=db_session)
 
     _set_refresh_token_cookie(
         response=response,
-        raw_refresh_token=register_response["raw_refresh_token"],
-        expires_at=register_response["expires_at"],
+        raw_refresh_token=auth_data["raw_refresh_token"],
+        expires_at=auth_data["expires_at"],
     )
 
     return AuthResponse(
-        access_token=register_response["access_token"],
-        token_type=register_response["token_type"]
+        access_token=auth_data["access_token"],
+        token_type=auth_data["token_type"]
+    )
+
+
+@router.post("/auth/refresh", response_model=AuthResponse)
+async def refresh(request: Request, response: Response, db_session: AsyncSession = Depends(get_db_session)):
+    raw_refresh_token = request.cookies.get("refresh_token")
+    if not raw_refresh_token:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Missing refresh token",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+    
+    try:
+        auth_data = await auth_service.refresh(raw_refresh_token=raw_refresh_token, db_session=db_session)
+    except HTTPException as exc:
+        if exc.status_code == status.HTTP_401_UNAUTHORIZED:
+            response.delete_cookie(
+                key="refresh_token", 
+                path="/api/v1/auth",
+                httponly=True,
+                samesite="none",
+                secure=settings.COOKIE_SECURE
+            )
+            set_cookie = response.headers.get("set-cookie")
+            if set_cookie:
+                headers = dict(exc.headers) if exc.headers else {}
+                headers["Set-Cookie"] = set_cookie
+                exc.headers = headers
+        raise
+
+    _set_refresh_token_cookie(
+        response=response,
+        raw_refresh_token=auth_data["raw_refresh_token"],
+        expires_at=auth_data["expires_at"],
+    )
+
+    return AuthResponse(
+        access_token=auth_data["access_token"],
+        token_type=auth_data["token_type"]
     )

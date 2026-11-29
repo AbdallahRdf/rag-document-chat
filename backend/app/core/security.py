@@ -36,5 +36,9 @@ def generate_refresh_token() -> tuple[str, str]:
     return raw_token, token_hash
 
 
+def hash_refresh_token(raw_token: str) -> str:
+    return hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+
+
 def build_refresh_token_expiry(days: int = 7) -> datetime:
     return datetime.now(timezone.utc) + timedelta(days=days)
