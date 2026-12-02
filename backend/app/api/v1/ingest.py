@@ -4,6 +4,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.schemas.ingest import IngestResponse
 from app.db.session import get_db_session
 from app.services.ingestion_service import process_and_store_document
+from app.api.deps import get_current_user
+from app.models.user import User
 
 router = APIRouter()
 
@@ -16,7 +18,8 @@ async def ingest(
     chunk_size: int = Form(300),
     chunk_overlap: int = Form(50),
     chat_id: uuid.UUID | None = None,
-    db_session: AsyncSession = Depends(get_db_session)
+    db_session: AsyncSession = Depends(get_db_session),
+    user: User = Depends(get_current_user)
 ):
     if file.content_type not in ALLOWED_MIME_TYPES:
         raise HTTPException(status_code=415, detail="Unsupported file format")
@@ -33,7 +36,7 @@ async def ingest(
             content_type=file.content_type,
             chunk_size=chunk_size,
             chunk_overlap=chunk_overlap,
-            user_id=uuid.UUID("8b47c0d9-a5a3-4ac6-9320-abf989acd7f0"),
+            user_id=user.id,
             db_session=db_session,
             chat_id=chat_id
         )

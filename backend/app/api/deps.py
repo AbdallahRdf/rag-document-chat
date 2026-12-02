@@ -23,14 +23,15 @@ async def get_current_user(
 
     try:
         payload = jwt.decode(token, settings.JWT_SECRET, algorithms=["HS256"])
-        user_id: str = payload.get("sub")
-        if user_id is None:
+        sub: str = payload.get("sub")
+        if not isinstance(sub, str):
             raise credentials_exception
-    except jwt.PyJWTError:
+        parsed_user_id = uuid.UUID(sub)
+    except (jwt.PyJWTError, ValueError):
         # Catches expired tokens, invalid signatures, malformed strings
         raise credentials_exception
 
-    user = await db.get(User, uuid.UUID(user_id))
+    user = await db.get(User, parsed_user_id)
     if user is None:
         raise credentials_exception
 

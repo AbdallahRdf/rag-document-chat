@@ -1,4 +1,3 @@
-import uuid
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
@@ -6,15 +5,12 @@ from app.core.ml import embedding_service
 from app.core.config import settings
 from app.api.v1 import ingest, chats_crud, chat_ai, files, auth
 
-from sqlalchemy import select
-from app.models.user import User
+import app.models.user
 import app.models.refreshToken
 import app.models.chat
 import app.models.file
 import app.models.chunk
 import app.models.message
-
-MOCK_USER_ID = uuid.UUID("8b47c0d9-a5a3-4ac6-9320-abf989acd7f0")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -30,21 +26,6 @@ async def lifespan(app: FastAPI):
         engine,
         expire_on_commit=False,
     )
-
-    async with app.state.session_factory() as session:
-        async with session.begin():
-            result = await session.execute(select(User).where(User.id == MOCK_USER_ID))
-            user = result.scalar_one_or_none()
-            if not user:
-                mock_user = User(
-                    id=MOCK_USER_ID,
-                    first_name="Test",
-                    last_name="User",
-                    email="test@stratum.rag",
-                    hashed_password="not-a-real-password"
-                )
-                session.add(mock_user)
-                await session.commit()
 
     embedding_service.load_model()
 

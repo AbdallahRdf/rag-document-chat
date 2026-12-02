@@ -23,8 +23,8 @@ def mock_llm_generate_answer():
 # POST /api/v1/chats
 # ==========================================
 
-async def test_chat_new_chat_success(test_client: AsyncClient, db_session: AsyncSession, mock_llm_generate_answer):
-    response = await test_client.post(
+async def test_chat_new_chat_success(auth_client: AsyncClient, db_session: AsyncSession, mock_llm_generate_answer):
+    response = await auth_client.post(
         f"/api/v1/chats",
         json={"prompt": "What is RabbitMQ"}
     )
@@ -51,7 +51,7 @@ async def test_chat_new_chat_success(test_client: AsyncClient, db_session: Async
     assert messages[1].content == "This is a mocked AI response."
 
 
-async def test_chat_existing_chat_appends_history_success(test_client: AsyncClient, db_session: AsyncSession, mock_llm_generate_answer):
+async def test_chat_existing_chat_appends_history_success(auth_client: AsyncClient, db_session: AsyncSession, mock_llm_generate_answer):
     user_id = uuid.UUID("8b47c0d9-a5a3-4ac6-9320-abf989acd7f0")
     chat = Chat(user_id=user_id, title="New Chat")
     db_session.add(chat)
@@ -70,7 +70,7 @@ async def test_chat_existing_chat_appends_history_success(test_client: AsyncClie
     db_session.add_all([message1, message2])
     await db_session.commit()
 
-    response = await test_client.post(
+    response = await auth_client.post(
         f"/api/v1/chats",
         json={
             "prompt": "What is RabbitMQ",
@@ -99,7 +99,7 @@ async def test_chat_existing_chat_appends_history_success(test_client: AsyncClie
 @patch("app.services.chat_service.search_similar_chunks")
 async def test_chat_with_uploaded_file_includes_sources_success(
     mock_search_chunks,
-    test_client: AsyncClient,
+    auth_client: AsyncClient,
     db_session: AsyncSession,
     mock_embedding,
     mock_llm_generate_answer
@@ -127,7 +127,7 @@ async def test_chat_with_uploaded_file_includes_sources_success(
         }
     ]
 
-    response = await test_client.post(
+    response = await auth_client.post(
         "/api/v1/chats",
         json={
             "prompt": "What is RabbitMQ",
@@ -156,12 +156,12 @@ async def test_chat_with_uploaded_file_includes_sources_success(
     assert messages[1].content == "This is a mocked AI response."
 
 
-async def test_chat_llm_failure_triggers_database_rollback(test_client: AsyncClient,db_session: AsyncSession, mock_llm_generate_answer):
+async def test_chat_llm_failure_triggers_database_rollback(auth_client: AsyncClient,db_session: AsyncSession, mock_llm_generate_answer):
     # Force the mock LLM to raise an unexpected runtime error instead of returning data
     mock_llm_generate_answer.side_effect = RuntimeError("LLM API down")
 
     with pytest.raises(RuntimeError, match="LLM API down"):
-        await test_client.post(
+        await auth_client.post(
             "/api/v1/chats",
             json={"prompt": "This request should fail and trigger a rollback"}
         )
@@ -172,12 +172,21 @@ async def test_chat_llm_failure_triggers_database_rollback(test_client: AsyncCli
     assert len(messages) == 0
 
 
+async def test_chat_no_access_token_fails(test_client: AsyncClient):
+    response = await test_client.post(
+        f"/api/v1/chats",
+        json={"prompt": "What is RabbitMQ"}
+    )
+
+    assert response.status_code == 401
+    
+
 # ==========================================
 # POST /api/v1/chats/stream
 # ==========================================
 
 @patch("app.services.chat_service.llm.generate_streaming_answer")
-async def test_chat_stream_success(mock_stream_answer, test_client: AsyncClient):
+async def test_chat_stream_success(mock_stream_answer, auth_client: AsyncClient):
     # Yield JSON strings (or bytes) matching the endpoint's serialization format
     async def fake_stream_generator(*args, **kwargs):
         yield json.dumps({"content": "Hello ", "model": "test-model"}) + "\n"
@@ -185,7 +194,7 @@ async def test_chat_stream_success(mock_stream_answer, test_client: AsyncClient)
 
     mock_stream_answer.return_value = fake_stream_generator()
 
-    async with test_client.stream(
+    async with auth_client.stream(
         "POST", 
         "/api/v1/chats/stream", 
         json={"prompt": "Stream test"}
@@ -200,12 +209,21 @@ async def test_chat_stream_success(mock_stream_answer, test_client: AsyncClient)
         assert "World!" in response_body
 
 
+async def test_chat_stream_no_access_token_fails(test_client: AsyncClient):
+    async with test_client.stream(
+        "POST", 
+        "/api/v1/chats/stream", 
+        json={"prompt": "Stream test"}
+    ) as response:
+        assert response.status_code == 401
+
+
 # ==========================================
 # POST /api/v1/chats/{chat_id}/title/generate
 # ==========================================
 
 @patch("app.services.chat_service.llm.generate_chat_title")
-async def test_chat_title_success(mock_llm_generate_chat_title, test_client: AsyncClient, db_session: AsyncSession):
+async def test_chat_title_success(mock_llm_generate_chat_title, auth_client: AsyncClient, db_session: AsyncSession):
     user_id = uuid.UUID("8b47c0d9-a5a3-4ac6-9320-abf989acd7f0")
     chat = Chat(user_id=user_id, title="New Chat")
     db_session.add(chat)
@@ -218,26 +236,32 @@ async def test_chat_title_success(mock_llm_generate_chat_title, test_client: Asy
 
     mock_llm_generate_chat_title.return_value = {"title": "Quantum Computing 101"}
 
-    response = await test_client.post(f"/api/v1/chats/{chat.id}/title/generate")
+    response = await auth_client.post(f"/api/v1/chats/{chat.id}/title/generate")
 
     assert response.status_code == 200
     assert response.json()["title"] == "Quantum Computing 101"
 
 
-async def test_chat_title_chat_not_found_or_forbidden_raises_404(test_client: AsyncClient):
+async def test_chat_title_no_access_token_fails(test_client: AsyncClient):
     response = await test_client.post(f"/api/v1/chats/{uuid.uuid4()}/title/generate")
+    assert response.status_code == 401
+
+
+async def test_chat_title_chat_not_found_or_forbidden_raises_404(auth_client: AsyncClient):
+    response = await auth_client.post(f"/api/v1/chats/{uuid.uuid4()}/title/generate")
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Chat not found or unauthorized"
 
 
-async def test_chat_title_no_messages_returns_default_title(test_client: AsyncClient, db_session: AsyncSession):
+async def test_chat_title_no_messages_returns_default_title(auth_client: AsyncClient, db_session: AsyncSession):
     user_id = uuid.UUID("8b47c0d9-a5a3-4ac6-9320-abf989acd7f0")
     chat = Chat(user_id=user_id, title="New Chat")
     db_session.add(chat)
     await db_session.commit()
 
-    response = await test_client.post(f"/api/v1/chats/{chat.id}/title/generate")
+    response = await auth_client.post(f"/api/v1/chats/{chat.id}/title/generate")
 
     assert response.status_code == 200
     assert response.json()["title"] == "New Chat"
+

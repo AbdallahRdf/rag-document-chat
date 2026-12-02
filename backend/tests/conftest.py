@@ -6,6 +6,7 @@ from unittest.mock import patch, MagicMock
 from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
 
 from app import main
+from app.core.security import create_access_token
 from app.db.session import get_db_session
 from app.db.base import Base
 from app.models.user import User
@@ -17,6 +18,7 @@ import app.models.file
 import app.models.chunk
 
 TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
+MOCK_USER_ID = uuid.UUID("8b47c0d9-a5a3-4ac6-9320-abf989acd7f0")
 
 test_engine = create_async_engine(
     TEST_DATABASE_URL,
@@ -43,7 +45,7 @@ async def db_session(setup_database):
     async with test_session_maker() as session:
         # Seed the mock user so foreign keys (chat.user_id) pass successfully
         mock_user = User(
-            id=uuid.UUID("8b47c0d9-a5a3-4ac6-9320-abf989acd7f0"),
+            id=MOCK_USER_ID,
             first_name="Test",
             last_name="User",
             email="test@stratum.rag",
@@ -67,6 +69,15 @@ async def test_client(db_session):
         base_url="http://test"
     ) as ac:
         yield ac
+
+    main.app.dependency_overrides.clear()
+
+
+@pytest_asyncio.fixture
+async def auth_client(test_client: AsyncClient):
+    access_token = create_access_token(MOCK_USER_ID)
+    test_client.headers["Authorization"] = f"Bearer {access_token}"
+    yield test_client
 
 
 @pytest.fixture
