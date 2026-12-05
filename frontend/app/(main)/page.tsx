@@ -5,7 +5,7 @@ import { ArrowUp, Paperclip } from "lucide-react";
 import { useState } from "react";
 import TextareaAutosize from "react-textarea-autosize";
 
-export default function Home() {
+export default function HomePage() {
   const [prompt, setPrompt] = useState<string>("");
 
   const handleSubmit = () => {

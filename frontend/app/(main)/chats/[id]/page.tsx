@@ -5,7 +5,7 @@ import { ArrowUp, Paperclip } from "lucide-react";
 import { useState } from "react";
 import TextareaAutosize from "react-textarea-autosize";
 
-export default function Home() {
+export default function ChatPage() {
     const [prompt, setPrompt] = useState<string>("");
     return (
         <div className="flex flex-col flex-1 items-center px-16 pb-6 justify-end font-sans">
