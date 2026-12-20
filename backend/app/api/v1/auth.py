@@ -19,7 +19,7 @@ def _set_refresh_token_cookie(response: Response, raw_refresh_token: str, expire
         key="refresh_token",
         value=raw_refresh_token,
         httponly=True,
-        samesite="none",
+        samesite=settings.COOKIE_SAMESITE,
         secure=settings.COOKIE_SECURE,
         max_age=max(0, max_age_seconds),
         path="/api/v1/auth",
@@ -76,7 +76,7 @@ async def refresh(request: Request, response: Response, db_session: AsyncSession
                 key="refresh_token", 
                 path="/api/v1/auth",
                 httponly=True,
-                samesite="none",
+                samesite=settings.COOKIE_SAMESITE,
                 secure=settings.COOKIE_SECURE
             )
             set_cookie = response.headers.get("set-cookie")
@@ -108,7 +108,7 @@ async def logout(request: Request, response: Response, db_session: AsyncSession 
         key="refresh_token",
         path="/api/v1/auth",
         httponly=True,
-        samesite="none",
+        samesite=settings.COOKIE_SAMESITE,
         secure=settings.COOKIE_SECURE,
     )
     response.status_code = status.HTTP_204_NO_CONTENT
