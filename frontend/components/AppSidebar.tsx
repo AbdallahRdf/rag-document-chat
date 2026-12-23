@@ -6,7 +6,7 @@ import {
     SidebarHeader,
 } from "@/components/ui/sidebar"
 
-export function AppSidebar() {
+export default function AppSidebar() {
     return (
         <Sidebar>
             <SidebarHeader />

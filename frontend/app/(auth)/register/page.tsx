@@ -1,4 +1,10 @@
-import { Button } from "@/components/ui/button"
+"use client"
+
+import { useRouter } from 'next/navigation';
+import Link from "next/link";
+import { useActionState } from "react"
+import fetchAPI from "@/lib/api"
+import { Button, buttonVariants } from "@/components/ui/button"
 import {
     Card,
     CardAction,
@@ -72,7 +78,9 @@ export default function RegisterPage() {
                     <CardAction className="w-full">
                         <div className="w-full text-center">
                             You already have an account?
-                            <Button variant="link" className="hover:underline hover:cursor-pointer">Log in</Button>
+                            <Link href="/login" className={buttonVariants({ variant: "link" })}>
+                                Log in
+                            </Link>
                         </div>
                     </CardAction>
                 </CardFooter>
