@@ -1,7 +1,9 @@
 type HttpMethod = "GET" | "POST" | "PATCH" | "PUT" | "DELETE"
 
+export type RefreshResult = "ok" | "unauthenticated" | "error";
+
+let refreshPromise: Promise<RefreshResult> | null = null;
 let accessToken: string | null = null;
-let refreshPromise: Promise<boolean> | null = null;
 
 export async function fetchAPI(
     method: HttpMethod,
@@ -27,19 +29,29 @@ export async function fetchAPI(
     }
 
     let response = await request(url, init);
+
     if (response.code === 204 && path === "/auth/logout") {
         accessToken = null;
     }
-    if ((response.code === 200 && path === "/auth/login") || (response.code === 201 && path === "/auth/register")) {
+    else if ((response.code === 200 && path === "/auth/login") || (response.code === 201 && path === "/auth/register")) {
         if (response.data && typeof response.data.access_token === "string") {
             accessToken = response.data.access_token;
         }
     }
-    if (response.code === 401 && path !== "/auth/login" && path !== "/auth/register") {
+    else if (response.code === 401 && path !== "/auth/login" && path !== "/auth/register") {
         const refreshResponse = await refreshToken();
-        if (refreshResponse) {
-            headers["Authorization"] = `Bearer ${accessToken}`;
+
+        if (refreshResponse === "ok") {
+            if (accessToken) {
+                headers["Authorization"] = `Bearer ${accessToken}`;
+            }
             response = await request(url, init);
+        } else if (refreshResponse === "error") {
+            return {
+                code: response.code,
+                data: null,
+                error: response.error ?? { detail: "Session refresh failed due to a server or network error." },
+            };
         }
     }
     return response;
@@ -71,28 +83,41 @@ async function request(url: string, init: RequestInit) {
     }
 }
 
-export async function refreshToken() {
-    const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/auth/refresh`,
-        {
-            method: "POST",
-            credentials: "include"
+export async function refreshToken(): Promise<RefreshResult> {
+    try {
+        const response = await fetch(
+            `${process.env.NEXT_PUBLIC_API_URL}/auth/refresh`,
+            {
+                method: "POST",
+                credentials: "include"
+            }
+        );
+
+        if (response.ok) {
+            const body: Record<string, unknown> = await response.json();
+            if (typeof body.access_token === "string") {
+                accessToken = body.access_token;
+                return "ok";
+            }
+            accessToken = null;
+            return "error";
         }
-    )
-    if (response.ok) {
-        const body: Record<string, unknown> = await response.json();
-        if (typeof body.access_token === "string") {
-            accessToken = body.access_token;
-            return true;
+
+        if (response.status === 401 || response.status === 403) {
+            accessToken = null;
+            return "unauthenticated";
         }
+        // 5xx or other unexpected status
+        return "error";
+    } catch {
+        // Network down / CORS / aborted fetch
+        return "error";
     }
-    accessToken = null;
-    return false;
 }
 
-export async function ensureSession() {
+export async function ensureSession(): Promise<RefreshResult> {
     if (accessToken) {
-        return true;
+        return "ok";
     }
 
     if (!refreshPromise) {
