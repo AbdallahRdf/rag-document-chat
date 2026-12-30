@@ -5,6 +5,7 @@ import { ChevronsUpDown, LogOut, User } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "./ui/dropdown-menu";
 import { SidebarFooter, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "./ui/sidebar";
 import { useRouter } from "next/navigation";
+import { getCurrentUser } from "@/lib/api";
 
 type SidebarUserMenuProps = {
     onRequestLogout: () => void;
@@ -13,6 +14,8 @@ type SidebarUserMenuProps = {
 export default function SidebarUserMenu({ onRequestLogout }: SidebarUserMenuProps) {
     const router = useRouter();
     const [menuOpen, setMenuOpen] = useState(false);
+
+    const user = getCurrentUser();
 
     return (
         <SidebarFooter>
@@ -23,7 +26,7 @@ export default function SidebarUserMenu({ onRequestLogout }: SidebarUserMenuProp
                             render={
                                 <SidebarMenuButton size="lg">
                                     <User className="size-4" />
-                                    <span className="truncate">John Doe</span>
+                                    <span className="truncate">{user ? `${user.firstName} ${user.lastName}` : "Account"}</span>
                                     <ChevronsUpDown className="ml-auto size-4 opacity-70" />
                                 </SidebarMenuButton>
                             }

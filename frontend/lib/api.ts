@@ -1,9 +1,40 @@
 type HttpMethod = "GET" | "POST" | "PATCH" | "PUT" | "DELETE"
 
+type User = {
+    id: string,
+    first_name: string,
+    last_name: string,
+    email: string
+}
+
 export type RefreshResult = "ok" | "unauthenticated" | "error";
 
 let refreshPromise: Promise<RefreshResult> | null = null;
 let accessToken: string | null = null;
+let currentUser: User | null = null;
+
+function isUser(value: unknown): value is User {
+    if (typeof value === "object" && value !== null) {
+        const obj = value as Record<string, unknown>;
+        return (
+            typeof obj.id === "string" &&
+            typeof obj.first_name === "string" &&
+            typeof obj.last_name === "string" &&
+            typeof obj.email === "string"
+        );
+    }
+    return false;
+}
+
+export function getCurrentUser() {
+    if (!currentUser) return null;
+    return {
+        id: currentUser.id,
+        firstName: currentUser.first_name,
+        lastName: currentUser.last_name,
+        email: currentUser.email,
+    }
+}
 
 export async function fetchAPI(
     method: HttpMethod,
@@ -32,10 +63,14 @@ export async function fetchAPI(
 
     if (response.code === 204 && path === "/auth/logout") {
         accessToken = null;
+        currentUser = null;
     }
     else if ((response.code === 200 && path === "/auth/login") || (response.code === 201 && path === "/auth/register")) {
         if (response.data && typeof response.data.access_token === "string") {
             accessToken = response.data.access_token;
+        }
+        if (response.data && isUser(response.data.user)) {
+            currentUser = response.data.user;
         }
     }
     else if (response.code === 401 && path !== "/auth/login" && path !== "/auth/register") {
@@ -97,14 +132,21 @@ export async function refreshToken(): Promise<RefreshResult> {
             const body: Record<string, unknown> = await response.json();
             if (typeof body.access_token === "string") {
                 accessToken = body.access_token;
+                if (isUser(body.user)) {
+                    currentUser = body.user;
+                } else {
+                    currentUser = null;
+                }
                 return "ok";
             }
             accessToken = null;
+            currentUser = null;
             return "error";
         }
 
         if (response.status === 401 || response.status === 403) {
             accessToken = null;
+            currentUser = null;
             return "unauthenticated";
         }
         // 5xx or other unexpected status
