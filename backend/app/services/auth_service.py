@@ -119,6 +119,7 @@ async def refresh(raw_refresh_token: str, db_session: AsyncSession):
     result = await db_session.execute(select(User).where(User.id == refresh_token.user_id))
     user = result.scalar_one_or_none()
     if not user:
+        await db_session.commit()
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Invalid Credentials",
