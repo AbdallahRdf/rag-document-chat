@@ -1,3 +1,4 @@
+import uuid
 import re
 from pydantic import BaseModel, Field, EmailStr, StringConstraints, field_validator, model_validator, ConfigDict
 from typing import Annotated, Self
@@ -48,9 +49,19 @@ class RegisterRequest(BaseModel):
         return value.strip().lower()
     
 
+class UserResponse(BaseModel):
+    id: uuid.UUID
+    first_name: str
+    last_name: str
+    email: str
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 class AuthResponse(BaseModel):
     access_token: str
     token_type: str
+    user: UserResponse
 
     model_config = ConfigDict(from_attributes=True)
 

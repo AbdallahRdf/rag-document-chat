@@ -38,7 +38,8 @@ async def login(payload: LoginRequest, response: Response, db_session: AsyncSess
 
     return AuthResponse(
         access_token=auth_data["access_token"],
-        token_type=auth_data["token_type"]
+        token_type=auth_data["token_type"],
+        user=auth_data["user"]
     )
 
 
@@ -54,7 +55,8 @@ async def register(payload: RegisterRequest, response: Response, db_session: Asy
 
     return AuthResponse(
         access_token=auth_data["access_token"],
-        token_type=auth_data["token_type"]
+        token_type=auth_data["token_type"],
+        user=auth_data["user"]
     )
 
 
@@ -94,7 +96,8 @@ async def refresh(request: Request, response: Response, db_session: AsyncSession
 
     return AuthResponse(
         access_token=auth_data["access_token"],
-        token_type=auth_data["token_type"]
+        token_type=auth_data["token_type"],
+        user=auth_data["user"]
     )
 
 

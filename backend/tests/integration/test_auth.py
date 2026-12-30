@@ -73,6 +73,11 @@ async def test_register_success(test_client: AsyncClient, db_session: AsyncSessi
     assert "access_token" in data
     assert data["token_type"] == "bearer"
 
+    assert type(data["user"]) is dict
+    assert data["user"]["first_name"] == payload["first_name"] 
+    assert data["user"]["last_name"] == payload["last_name"] 
+    assert data["user"]["email"] == payload["email"] 
+
     raw_refresh_token = response.cookies.get("refresh_token")
     assert raw_refresh_token is not None
     assert len(raw_refresh_token) > 0
@@ -176,6 +181,11 @@ async def test_login_success(test_client: AsyncClient, db_session: AsyncSession)
     assert "access_token" in data
     assert data["token_type"] == "bearer"
 
+    assert type(data["user"]) is dict
+    assert data["user"]["first_name"] == user.first_name 
+    assert data["user"]["last_name"] == user.last_name 
+    assert data["user"]["email"] == user.email 
+
     raw_refresh_token = response.cookies.get("refresh_token")
     assert raw_refresh_token is not None
     assert len(raw_refresh_token) > 0
@@ -257,6 +267,11 @@ async def test_refresh_success(test_client: AsyncClient, db_session: AsyncSessio
     data = response.json()
     assert "access_token" in data
     assert data["token_type"] == "bearer"
+
+    assert type(data["user"]) is dict
+    assert data["user"]["first_name"] == user.first_name 
+    assert data["user"]["last_name"] == user.last_name 
+    assert data["user"]["email"] == user.email 
 
     new_raw_token = response.cookies.get("refresh_token")
     assert new_raw_token is not None

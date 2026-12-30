@@ -31,6 +31,15 @@ async def _issue_auth_tokens(user_id: uuid.UUID, db_session: AsyncSession) -> di
     }
 
 
+def _serialize_user(user: User) -> dict:
+    return {
+        "id": user.id,
+        "first_name": user.first_name,
+        "last_name": user.last_name,
+        "email": user.email
+    }
+
+
 async def register(payload: RegisterRequest, db_session: AsyncSession):
     result = await db_session.execute(select(User).where(User.email == payload.email))
     if result.scalar_one_or_none():
@@ -48,7 +57,11 @@ async def register(payload: RegisterRequest, db_session: AsyncSession):
     db_session.add(user)
     await db_session.flush()
 
-    return await _issue_auth_tokens(user_id=user.id, db_session=db_session)
+    token_data = await _issue_auth_tokens(user_id=user.id, db_session=db_session)
+    return {
+        **token_data,
+        "user": _serialize_user(user=user)
+    }
 
 
 async def login(payload: LoginRequest, db_session: AsyncSession):
@@ -68,7 +81,11 @@ async def login(payload: LoginRequest, db_session: AsyncSession):
             headers={"WWW-Authenticate": "Bearer"},
         )
     
-    return await _issue_auth_tokens(user_id=user.id, db_session=db_session)
+    token_data = await _issue_auth_tokens(user_id=user.id, db_session=db_session)
+    return {
+        **token_data,
+        "user": _serialize_user(user=user)
+    }
 
 
 async def refresh(raw_refresh_token: str, db_session: AsyncSession):
@@ -99,7 +116,20 @@ async def refresh(raw_refresh_token: str, db_session: AsyncSession):
     
     await db_session.delete(refresh_token)
 
-    return await _issue_auth_tokens(user_id=refresh_token.user_id, db_session=db_session)
+    result = await db_session.execute(select(User).where(User.id == refresh_token.user_id))
+    user = result.scalar_one_or_none()
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Invalid Credentials",
+            headers={"WWW-Authenticate": "Bearer"},
+        )
+
+    token_data = await _issue_auth_tokens(user_id=refresh_token.user_id, db_session=db_session)
+    return {
+        **token_data,
+        "user": _serialize_user(user=user)
+    }
 
 
 async def logout(raw_refresh_token: str, db_session: AsyncSession):
